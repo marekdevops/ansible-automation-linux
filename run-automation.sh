@@ -288,6 +288,71 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# Dozwolone zmienne -e dla modułów (Ansible po cichu ignoruje nieznane zmienne,
+# więc literówka typu targer_user zmienia zachowanie playbooka bez błędu)
+declare -A ALLOWED_EXTRA_VARS=(
+    ["playbooks/sudoers.yml"]="user group groupldap target_user commands_file priority task_action"
+)
+
+# Odległość Levenshteina - do podpowiedzi "czy chodziło o ..."
+levenshtein() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        la = length(a); lb = length(b)
+        for (i = 0; i <= la; i++) d[i, 0] = i
+        for (j = 0; j <= lb; j++) d[0, j] = j
+        for (i = 1; i <= la; i++)
+            for (j = 1; j <= lb; j++) {
+                cost = (substr(a, i, 1) == substr(b, j, 1)) ? 0 : 1
+                v = d[i-1, j] + 1
+                if (d[i, j-1] + 1 < v) v = d[i, j-1] + 1
+                if (d[i-1, j-1] + cost < v) v = d[i-1, j-1] + cost
+                d[i, j] = v
+            }
+        print d[la, lb]
+    }'
+}
+
+# Walidacja nazw zmiennych przekazanych przez -e
+validate_extra_vars() {
+    local allowed="${ALLOWED_EXTRA_VARS[$PLAYBOOK]:-}"
+    [[ -z "$allowed" || -z "$EXTRA_VARS" ]] && return 0
+
+    # JSON / YAML / @plik - nie walidujemy
+    [[ "$EXTRA_VARS" =~ ^[[:space:]]*[\{@] ]] && return 0
+
+    local errors=0 token key
+    local -a tokens
+    read -ra tokens <<< "$EXTRA_VARS"
+    for token in "${tokens[@]}"; do
+        [[ "$token" == *=* ]] || continue
+        key="${token%%=*}"
+        # Zmienne wbudowane Ansible (ansible_user, ansible_become_pass, ...)
+        [[ "$key" == ansible_* ]] && continue
+        [[ " $allowed " == *" $key "* ]] && continue
+
+        local best="" best_dist=99 cand dist
+        for cand in $allowed; do
+            dist=$(levenshtein "$key" "$cand")
+            if (( dist < best_dist )); then
+                best_dist=$dist
+                best=$cand
+            fi
+        done
+
+        if (( best_dist <= 2 )); then
+            print_error "Nieznana zmienna '$key' - czy chodziło o '$best'?"
+        else
+            print_error "Nieznana zmienna '$key'"
+        fi
+        errors=$((errors + 1))
+    done
+
+    if (( errors > 0 )); then
+        print_error "Dozwolone zmienne dla $PLAYBOOK: $allowed"
+        exit 1
+    fi
+}
+
 # Sprawdzenie wymagań
 check_requirements() {
     print_info "Sprawdzanie wymagań..."
@@ -372,6 +437,9 @@ show_summary() {
 main() {
     print_info "Uruchamianie Ansible Linux Administrator Automation"
     
+    # Sprawdź nazwy zmiennych -e (literówki)
+    validate_extra_vars
+
     # Sprawdź wymagania
     check_requirements
     
