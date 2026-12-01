@@ -35,7 +35,13 @@
 
     # Ścieżki
     sudoers_dir: "/etc/sudoers.d"
-    sudoers_file_path: "{{ sudoers_dir }}/{{ sudoers_file_priority }}-{{ sudoers_subject }}"
+    # sudo pomija pliki w sudoers.d, których nazwa zawiera '.' lub kończy się na '~',
+    # więc dla grupy/użytkownika z kropką (np. grupa.security.it) zamieniamy je na '_'
+    # w nazwie pliku. Sama reguła w pliku zachowuje oryginalną nazwę.
+    sudoers_file_name: "{{ sudoers_file_priority }}-{{ sudoers_subject | regex_replace('[.~]', '_') }}"
+    sudoers_file_path: "{{ sudoers_dir }}/{{ sudoers_file_name }}"
+    # Stara ścieżka (sprzed poprawki) - plik z kropką, ignorowany przez sudo
+    sudoers_legacy_file_path: "{{ sudoers_dir }}/{{ sudoers_file_priority }}-{{ sudoers_subject }}"
     commands_template_path: "{{ playbook_dir }}/../templates/{{ sudoers_commands_file }}"
 
   pre_tasks:
@@ -120,6 +126,13 @@
 
     # visudo -c zgłasza "bad permissions, should be mode 0440" dla plików
     # utworzonych ręcznie (np. przez tee -> 0644) i wtedy cała walidacja pada
+    - name: "Usuń stary plik z kropką w nazwie (ignorowany przez sudo)"
+      file:
+        path: "{{ sudoers_legacy_file_path }}"
+        state: absent
+      when: sudoers_legacy_file_path != sudoers_file_path
+      tags: sudoers
+
     - name: "Znajdź pliki w sudoers.d"
       find:
         paths: "{{ sudoers_dir }}"

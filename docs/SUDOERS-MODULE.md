@@ -273,6 +273,12 @@ vim templates/sudo_commands
 - **Przyczyna**: Brak uprawnień do katalogu `/etc/sudoers.d/`
 - **Rozwiązanie**: Uruchom z uprawnieniami sudo/root
 
+**Błąd**: "user X is not allowed to run sudo", mimo że `id X` pokazuje grupę
+- **Przyczyna 1**: nazwa grupy zawiera kropkę (np. `grupa.security.it`). sudo pomija pliki w `sudoers.d` z `.` w nazwie (lub kończące się na `~`), więc plik `98-grupa.security.it` nie był w ogóle czytany
+- **Rozwiązanie**: playbook zamienia teraz `.` i `~` na `_` w nazwie pliku (`98-grupa_security_it`), a reguła w środku zachowuje oryginalną nazwę grupy. Stary plik z kropką jest usuwany automatycznie, więc wystarczy uruchomić playbook ponownie
+- **Przyczyna 2**: nazwa grupy w regule różni się od tej z `id` wielkością liter (SSSD zwykle zwraca nazwy AD małymi literami) albo sufiksem domeny (`grupa@domena.local`)
+- **Rozwiązanie**: podaj `groupldap=` dokładnie tak, jak wyświetla ją `id użytkownik`
+
 ### Diagnostyka
 
 ```bash
