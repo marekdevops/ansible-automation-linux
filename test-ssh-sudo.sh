@@ -124,7 +124,7 @@ else
     echo "ssh user@host_ip 'sudo whoami'"
     echo
     echo "Dodaj NOPASSWD sudo:"
-    echo "echo 'user ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/user"
+    echo "echo 'user ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/user && sudo chmod 0440 /etc/sudoers.d/user"
 fi
 
 echo

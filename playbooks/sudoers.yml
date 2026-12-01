@@ -118,6 +118,27 @@
         mode: '0750'
       tags: sudoers
 
+    # visudo -c zgłasza "bad permissions, should be mode 0440" dla plików
+    # utworzonych ręcznie (np. przez tee -> 0644) i wtedy cała walidacja pada
+    - name: "Znajdź pliki w sudoers.d"
+      find:
+        paths: "{{ sudoers_dir }}"
+        file_type: file
+        hidden: true
+      register: sudoers_d_files
+      tags: sudoers
+
+    - name: "Ustaw uprawnienia 0440 root:root dla plików w sudoers.d"
+      file:
+        path: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: '0440'
+      loop: "{{ sudoers_d_files.files }}"
+      loop_control:
+        label: "{{ item.path }} ({{ item.mode }})"
+      tags: sudoers
+
     # === GRANT: Pełne uprawnienia root NOPASSWD: ALL ===
     - block:
         - name: "GRANT: Utwórz plik sudoers z pełnymi uprawnieniami root"
